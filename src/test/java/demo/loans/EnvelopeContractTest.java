@@ -22,6 +22,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -45,11 +48,25 @@ class EnvelopeContractTest {
     }
 
     @Test
+    void swaggerUiUsesTheGeneratedFileAndRuntimeGenerationIsDisabled() throws Exception {
+        mvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/swagger-ui/index.html"));
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/openapi.json/swagger-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("/openapi/openapi.json"));
+        mvc.perform(get("/openapi.json")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void bothEndpointsDeliverTheSamePayloadAndTheirOwnRequestId() throws Exception {
         mvc.perform(post(BASELINE).contentType("application/json").content(envelope(PAYLOAD, "\"r-1\"")))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
         mvc.perform(post(PATH).contentType("application/json").content(envelope(PAYLOAD, "\"r-2\"")))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
 
         var data = new StartOnlineProcessBodyDto("a-42", new StartOnlineProcessBodyDto.Applicant("Ann"));
         assertThat(facade.calls).containsExactly(new Call(data, "r-1"), new Call(data, "r-2"));
@@ -88,40 +105,10 @@ class EnvelopeContractTest {
                                 field("meta", "NotBlank"))));
     }
 
-    @Test
-    void publishedSchemasDescribeTheSameEnvelopeAndNestedDto() throws Exception {
-        var response = mvc.perform(get("/openapi.json")).andExpect(status().isOk()).andReturn();
-        JsonNode doc = mapper.readTree(response.getResponse().getContentAsString());
-
-        JsonNode baseline = requestSchema(doc, BASELINE);
-        JsonNode candidate = requestSchema(doc, PATH);
-        assertThat(candidate).isEqualTo(baseline);
-        assertThat(candidate.path("required").valueStream().map(JsonNode::asText))
-                .containsExactlyInAnyOrder("data", "meta");
-        var properties = candidate.path("properties");
-        assertThat(properties.path("meta").path("type").asText()).isEqualTo("string");
-        var dto = resolve(doc, properties.path("data"));
-        assertThat(dto.path("required").valueStream().map(JsonNode::asText))
-                .containsExactlyInAnyOrder("agreementId", "applicant");
-        assertThat(resolve(doc, dto.path("properties").path("applicant"))
-                .path("required").valueStream().map(JsonNode::asText)).containsExactly("name");
-    }
-
     private JsonNode errorResponse(String path, String body) throws Exception {
         var response = mvc.perform(post(path).contentType("application/json").content(body))
                 .andExpect(status().isBadRequest()).andReturn();
         return mapper.readTree(response.getResponse().getContentAsString());
-    }
-
-    private static JsonNode requestSchema(JsonNode doc, String path) {
-        JsonNode body = doc.path("paths").path(path).path("post").path("requestBody");
-        assertThat(body.path("required").asBoolean()).isTrue();
-        return resolve(doc, body.path("content").path("application/json").path("schema"));
-    }
-
-    private static JsonNode resolve(JsonNode doc, JsonNode schema) {
-        String ref = schema.path("$ref").asText();
-        return ref.startsWith("#/") ? doc.at(ref.substring(1)) : schema;
     }
 
     private static String envelope(String data, String meta) {

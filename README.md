@@ -16,10 +16,20 @@ body='{"data":{"agreementId":"a-42","applicant":{"name":"Ann"}},"meta":"r-1"}'
 for path in /baseline/startAgreementOnlineProcess /startAgreementOnlineProcess; do
   curl -i -H 'Content-Type: application/json' --data "$body" "http://localhost:8080$path"
 done
-curl -s http://localhost:8080/openapi.json
+curl -s http://localhost:8080/openapi/openapi.json
 ```
 
 Оба POST возвращают 200 с пустым телом. Фасад читает `requestId` из атрибутов текущего запроса. В демо `meta` считается обязательной непустой строкой, а контекст заполняется после успешной проверки обёртки.
+
+## Генерация OpenAPI
+
+```sh
+mvn -Dtest=OpenApiGenTest test
+```
+
+`OpenApiGenTest` получает спецификацию через MockMvc и сохраняет её в `target/openapi/openapi.json` после проверки обеих POST-операций. Тест сверяет схему запроса, отсутствие тела у ответа 200 и структуру ошибки 400. Он также выполняется при обычном `mvn test`.
+
+Откройте Swagger UI по адресу `http://localhost:8080/swagger-ui.html`. Приложение раздаёт проверенный файл из `target/openapi/`, а UI загружает его с `/openapi/openapi.json`. Springdoc генерирует схему только в тестовом контексте. Запускайте приложение из корня проекта, чтобы путь к файлу разрешался относительно него. После `mvn clean` или изменения API запустите генератор снова.
 
 ## Как работает эксперимент
 

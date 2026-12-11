@@ -1,0 +1,112 @@
+package demo.loans;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springdoc.core.configuration.SpringDocConfiguration;
+import org.springdoc.core.properties.SpringDocConfigProperties;
+import org.springdoc.webmvc.core.configuration.SpringDocWebMvcConfiguration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = OnlineProcessStartController.class,
+        properties = "springdoc.enable-default-api-docs=true")
+@ImportAutoConfiguration({
+        SpringDocConfiguration.class,
+        SpringDocConfigProperties.class,
+        SpringDocWebMvcConfiguration.class
+})
+@Import({OnlineProcessStartFacade.class, RequestIdContext.class})
+class OpenApiGenTest {
+    private static final Path OUTPUT = Path.of("target", "openapi", "openapi.json");
+    private static final String PATH = "/startAgreementOnlineProcess";
+    private static final String BASELINE = "/baseline" + PATH;
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+
+    @Test
+    void generatesOpenApiWithCompatibleRequestAndResponseSchemas() throws Exception {
+        var response = mvc.perform(get("/openapi.json"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andReturn().getResponse();
+        JsonNode doc = mapper.readTree(response.getContentAsByteArray());
+
+        assertThat(doc.path("openapi").asText()).startsWith("3.");
+        assertThat(doc.at("/servers/0/url").asText()).isEqualTo("/");
+        assertRequestContract(doc);
+        assertResponseContract(doc);
+
+        Files.createDirectories(OUTPUT.getParent());
+        mapper.writerWithDefaultPrettyPrinter().writeValue(OUTPUT.toFile(), doc);
+        mvc.perform(get("/openapi/openapi.json"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().bytes(Files.readAllBytes(OUTPUT)));
+    }
+
+    private static void assertRequestContract(JsonNode doc) {
+        JsonNode baseline = requestSchema(doc, BASELINE);
+        JsonNode candidate = requestSchema(doc, PATH);
+        assertThat(candidate).isEqualTo(baseline);
+        assertThat(candidate.path("required").valueStream().map(JsonNode::asText))
+                .containsExactlyInAnyOrder("data", "meta");
+        var properties = candidate.path("properties");
+        assertThat(properties.path("meta").path("type").asText()).isEqualTo("string");
+        var dto = resolve(doc, properties.path("data"));
+        assertThat(dto.path("required").valueStream().map(JsonNode::asText))
+                .containsExactlyInAnyOrder("agreementId", "applicant");
+        assertThat(resolve(doc, dto.path("properties").path("applicant"))
+                .path("required").valueStream().map(JsonNode::asText)).containsExactly("name");
+    }
+
+    private static void assertResponseContract(JsonNode doc) {
+        JsonNode baseline = postOperation(doc, BASELINE).path("responses");
+        JsonNode candidate = postOperation(doc, PATH).path("responses");
+        assertThat(candidate).as("documented responses").isEqualTo(baseline);
+
+        JsonNode success = candidate.path("200");
+        assertThat(success.isObject()).as("documented 200 response").isTrue();
+        assertThat(success.path("content").isEmpty()).as("200 response has no body").isTrue();
+
+        JsonNode error = candidate.path("400").path("content");
+        JsonNode mediaType = error.has("application/json") ? error.path("application/json") : error.path("*/*");
+        JsonNode properties = resolve(doc, mediaType.path("schema")).path("properties");
+        assertThat(properties.path("code").path("type").asText()).isEqualTo("string");
+        JsonNode fields = properties.path("fields");
+        assertThat(fields.path("type").asText()).isEqualTo("array");
+        JsonNode violation = resolve(doc, fields.path("items")).path("properties");
+        assertThat(violation.path("field").path("type").asText()).isEqualTo("string");
+        assertThat(violation.path("code").path("type").asText()).isEqualTo("string");
+    }
+
+    private static JsonNode postOperation(JsonNode doc, String path) {
+        JsonNode operation = doc.path("paths").path(path).path("post");
+        assertThat(operation.isObject()).as("documented POST %s", path).isTrue();
+        return operation;
+    }
+
+    private static JsonNode requestSchema(JsonNode doc, String path) {
+        JsonNode body = postOperation(doc, path).path("requestBody");
+        assertThat(body.path("required").asBoolean()).isTrue();
+        return resolve(doc, body.path("content").path("application/json").path("schema"));
+    }
+
+    private static JsonNode resolve(JsonNode doc, JsonNode schema) {
+        String ref = schema.path("$ref").asText();
+        return ref.startsWith("#/") ? doc.at(ref.substring(1)) : schema;
+    }
+}
