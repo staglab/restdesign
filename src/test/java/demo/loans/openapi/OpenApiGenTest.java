@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class
 })
-@Import({OnlineProcessStartFacade.class, RequestIdContext.class, LoansResponseCustomizer.class})
+@Import({OnlineProcessStartFacade.class, RequestIdContext.class, LoansOpenApiCustomizer.class})
 class OpenApiGenTest {
     private static final Path OUTPUT = Path.of("target", "openapi", "openapi.json");
     private static final String PATH = "/startAgreementOnlineProcess";
@@ -103,6 +103,16 @@ class OpenApiGenTest {
     }
 
     private static void assertRequestContract(JsonNode doc) {
+        for (String endpoint : new String[]{"execute", "preview", "validate"}) {
+            var request = requestSchema(doc, "/threaddump/" + endpoint);
+            assertThat(request.at("/properties/data/$ref").asText())
+                    .isEqualTo("#/components/schemas/ThreadDumpExecuteRequest");
+            assertThat(request.at("/properties/meta/type").asText()).isEqualTo("string");
+            assertThat(resolve(doc, request.at("/properties/data")).at("/properties/nodes/minItems").asInt())
+                    .isEqualTo(1);
+        }
+        assertThat(postOperation(doc, BASELINE).path("operationId").asText()).isEqualTo("baseline");
+        assertThat(postOperation(doc, PATH).path("operationId").asText()).isEqualTo("startAgreementOnlineProcess");
         JsonNode baseline = requestSchema(doc, BASELINE);
         JsonNode candidate = requestSchema(doc, PATH);
         assertThat(candidate).isEqualTo(baseline);
@@ -124,7 +134,8 @@ class OpenApiGenTest {
 
         JsonNode success = candidate.path("200");
         assertThat(success.isObject()).as("documented 200 response").isTrue();
-        assertThat(success.path("content").isEmpty()).as("200 response has no body").isTrue();
+        assertThat(success.at("/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/SuccessResponse");
 
         JsonNode error = candidate.path("400").path("content");
         JsonNode mediaType = error.has("application/json") ? error.path("application/json") : error.path("*/*");

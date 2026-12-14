@@ -1,6 +1,6 @@
 # Spring MVC: тело запроса `LoansRequest<T>`
 
-Демо сравнивает два способа принять JSON с полями `data` и `meta` и передать в фасад DTO. Версии проекта заданы в `pom.xml`: Spring Boot 3.5.14, Spring Framework 6.2.19, Java 17 и springdoc 2.8.6.
+Аннотация `@V3Api` включает распаковку JSON-запросов, оборачивание ответов и генерацию соответствующих схем OpenAPI. Контроллеры принимают прикладные DTO. Версии проекта заданы в `pom.xml`: Spring Boot 3.5.14, Spring Framework 6.2.19, Java 17 и springdoc 2.8.6.
 
 ## Запуск
 
@@ -19,7 +19,7 @@ done
 curl -s http://localhost:8080/openapi/openapi.json
 ```
 
-Оба POST возвращают 200 с пустым телом. Фасад читает `requestId` из атрибутов текущего запроса. В демо `meta` считается обязательной непустой строкой, а контекст заполняется после успешной проверки обёртки.
+Оба маршрута сохранены. После перехода на `@V3Api` вместо пустого тела они возвращают HTTP 200 с JSON `{"meta":{"requestId":"r-1"}}`. Фасад читает `requestId` из атрибутов текущего запроса. В демо `meta` считается обязательной непустой строкой, а контекст заполняется после успешной проверки обёртки.
 
 ## Генерация OpenAPI
 
@@ -27,20 +27,25 @@ curl -s http://localhost:8080/openapi/openapi.json
 mvn -Dtest=OpenApiGenTest test
 ```
 
-`OpenApiGenTest` получает спецификацию через MockMvc и сохраняет её в `target/openapi/openapi.json` после проверки обеих POST-операций. Тест сверяет схему запроса, отсутствие тела у ответа 200 и структуру ошибки 400. Он также выполняется при обычном `mvn test`.
+`OpenApiGenTest` получает спецификацию через MockMvc и сохраняет её в `target/openapi/openapi.json` после проверки пяти POST-операций. Тест сверяет схему запроса, схему успешного ответа 200 и структуру ошибки 400. Он также выполняется при обычном `mvn test`.
 
 Откройте Swagger UI по адресу `http://localhost:8080/swagger-ui.html`. Приложение раздаёт проверенный файл из `target/openapi/`, а UI загружает его с `/openapi/openapi.json`. Springdoc генерирует схему только в тестовом контексте. Запускайте приложение из корня проекта, чтобы путь к файлу разрешался относительно него. После `mvn clean` или изменения API запустите генератор снова.
 
-## Как работает эксперимент
+## Как обрабатывается запрос
 
-- `@UnwrapLoansRequest` включает распаковку для конкретного метода. `RequestBodyAdvice` передаёт метку конвертеру, который просит Jackson сразу прочитать `LoansRequest<StartOnlineProcessBodyDto>`.
-- Advice проверяет обёртку через Bean Validation и только затем передаёт DTO стандартному механизму MVC. Это сохраняет пути ошибок, например `data.applicant.name`. MVC применяет `@Valid` к DTO повторно после успешной проверки обёртки.
-- Демо-обработчик ошибок принимает `MethodArgumentNotValidException` и как корневую ошибку, и как причину исключения из advice. Порядок существующих обработчиков и привязку валидаторов через `@InitBinder` нужно отдельно проверять при переносе.
-- Для экспериментального метода явно указана схема тела. `@Schema(requiredMode = REQUIRED)` дополняет обязательность полей с `@NotBlank`: в проверенной конфигурации одна аннотация Bean Validation давала `minLength`, но поле не попадало в `required`.
+В контроллере достаточно указать тип поля `data` и стандартные аннотации MVC.
 
-## Вывод
+```java
+@PostMapping(value = "/threaddump/preview", produces = "application/json")
+public String preview(@Valid @RequestBody ThreadDumpExecuteRequest request) {
+    return String.join(", ", request.nodes());
+}
+```
 
-Переход на DTO в сигнатуре технически возможен. Его цена в этой реализации — дополнительный конвертер, advice, повторная проверка DTO и отдельное объявление схемы запроса. Для контроллера, который извлекает payload одним обращением, явный `LoansRequest<T>` проще сопровождать. Тесты фиксируют контракт демо и служат образцом для проверки реальных правил монолита.
+1. Для контроллеров с `@V3Api` Spring MVC выбирает `LoansJacksonConverter`. Перед чтением `LoansRequestBodyAdvice` помечает входящее сообщение как `EnvelopeInput`.
+2. Конвертер строит тип `LoansRequest<T>` по типу параметра метода. Jackson читает обёртку и вложенный DTO за один проход.
+3. Advice проверяет обёртку вместе с вложенным DTO. Ошибки сохраняют пути полей исходного JSON, например `data.nodes` или `data.applicant.name`. После успешной проверки advice сохраняет `meta` в `RequestIdContext` и передаёт в MVC только `data`. Аннотация `@Valid` на параметре запускает повторную проверку DTO.
+4. При генерации OpenAPI `LoansOpenApiCustomizer` находит параметр `@RequestBody` и передаёт тип `LoansRequest<T>` в общий механизм построения схем. Для всех трёх методов ThreadDump запрос ссылается на `LoansRequestThreadDumpExecuteRequest`. Вспомогательные подклассы и ручные аннотации схемы не нужны.
 
 ## Генерация схемы успешного ответа
 
@@ -52,7 +57,7 @@ curl -s -H 'Content-Type: application/json' \
   http://localhost:8080/threaddump/execute
 ```
 
-Метод возвращает `ThreadDumpExecuteResponse`. Для контроллеров с `@V3Api` класс `LoansResponseBodyAdvice` добавляет обёртку `SuccessResponse<T>` при записи JSON. Контроллер сохраняет идентификатор запроса в `RequestIdContext`, откуда advice берёт значение для `meta.requestId`. Класс `SuccessResponse<T>` наследует поле `meta` от `LoansResponse`. Вложенный класс `LoansResponse.Meta` содержит строковое поле `requestId`. В запросе `meta` остаётся строкой.
+Метод возвращает `ThreadDumpExecuteResponse`. Для контроллеров с `@V3Api` класс `LoansResponseBodyAdvice` добавляет обёртку `SuccessResponse<T>` при записи JSON. `LoansRequestBodyAdvice` сохраняет идентификатор запроса в `RequestIdContext`, откуда advice берёт значение для `meta.requestId`. Класс `SuccessResponse<T>` наследует поле `meta` от `LoansResponse`. Вложенный класс `LoansResponse.Meta` содержит строковое поле `requestId`. В запросе `meta` остаётся строкой.
 
 ### Ответы String и void
 
@@ -72,11 +77,11 @@ curl -i -H 'Content-Type: application/json' -d "$body" http://localhost:8080/thr
 
 Для `String` Spring MVC выбирает `StringHttpMessageConverter` до вызова `LoansResponseBodyAdvice`. Этот конвертер принимает строку, поэтому advice сериализует обёртку в JSON через `ObjectMapper`. В OpenAPI тип поля `data` определяется из сигнатуры и равен `string`.
 
-Для `void` в контроллере с `@V3Api` метод сохраняет идентификатор запроса и завершается без возвращаемого значения. В `SuccessResponse` аннотация `@JsonInclude(NON_NULL)` на поле `data` исключает его из JSON при значении `null`. Springdoc по умолчанию опускает тело ответа для `void`, поэтому кастомайзер добавляет `application/json` и ссылку на `#/components/schemas/SuccessResponse`. Эта схема строится по базовому классу `LoansResponse` и содержит только `meta`. Для `String` и DTO поле `data` остаётся обязательным в OpenAPI. Методы `void` без `@V3Api` по-прежнему возвращают пустое тело.
+Для `void` в контроллере с `@V3Api` метод завершается без возвращаемого значения. В `SuccessResponse` аннотация `@JsonInclude(NON_NULL)` на поле `data` исключает его из JSON при значении `null`. Springdoc по умолчанию опускает тело ответа для `void`, поэтому кастомайзер добавляет `application/json` и ссылку на `#/components/schemas/SuccessResponse`. Эта схема строится по базовому классу `LoansResponse` и содержит только `meta`. Для `String` и DTO поле `data` остаётся обязательным в OpenAPI. Методы `void` без `@V3Api` по-прежнему возвращают пустое тело.
 
 ### Как springdoc определяет тип `data` без `@ApiResponse200`
 
-Для [ThreadDumpController](src/main/java/demo/loans/threaddump/ThreadDumpController.java) источником типа `data` служит сигнатура метода `execute`. Springdoc не выполняет метод и не видит, как `LoansResponseBodyAdvice` изменяет тело ответа. Поэтому при генерации спецификации [OpenApiGenTest](src/test/java/demo/loans/openapi/OpenApiGenTest.java) подключает [LoansResponseCustomizer](src/test/java/demo/loans/openapi/LoansResponseCustomizer.java). Один класс реализует два интерфейса springdoc.
+Для [ThreadDumpController](src/main/java/demo/loans/threaddump/ThreadDumpController.java) источником типа `data` служит сигнатура метода `execute`. Springdoc не выполняет метод и не видит, как `LoansResponseBodyAdvice` изменяет тело ответа. Поэтому при генерации спецификации [OpenApiGenTest](src/test/java/demo/loans/openapi/OpenApiGenTest.java) подключает [LoansOpenApiCustomizer](src/test/java/demo/loans/openapi/LoansOpenApiCustomizer.java). Один класс реализует два интерфейса springdoc.
 
 1. **Springdoc** создаёт для операции ответ `200` с описанием `OK`. Для `application/json` исходная схема указывает на `ThreadDumpExecuteResponse`.
 2. **OperationCustomizer** получает операцию и `HandlerMethod`. Он проверяет маркер `@V3Api` на контроллере и наличие ответа `200`. Методы, которые уже возвращают `LoansResponse` или его наследника, пропускаются.
@@ -122,7 +127,7 @@ components:
 
 ### Как подключить новый контроллер и проверить результат
 
-1. Добавьте `@V3Api` на контроллер. Для JSON-ответа возвращайте DTO или строку напрямую и задайте `produces = "application/json"`. Для заполнения `meta` сохраните идентификатор запроса в `RequestIdContext`.
+1. Добавьте `@V3Api` на контроллер. Для JSON-ответа возвращайте DTO или строку напрямую и задайте `produces = "application/json"`. Принимайте DTO через `@Valid @RequestBody`. Идентификатор запроса извлекается автоматически.
 2. Добавьте контроллер в `@WebMvcTest(controllers = ...)` в `OpenApiGenTest`. В текущем примере кастомайзер обрабатывает только `200` и `application/json`. Для `ResponseEntity<T>` потребуется отдельно извлечь тип тела.
 3. Запустите `mvn test`. В `target/openapi/openapi.json` проследите обе ссылки от ответа операции до DTO. Для `ThreadDumpExecuteResponse` тест проверяет в том числе `pattern` у `dumpId`, а также `format: int64` и `minimum: 1` у `nodeCount`.
 4. Сравните спецификацию с фактическим JSON через MockMvc по образцу [EnvelopeContractTest](src/test/java/demo/loans/contract/EnvelopeContractTest.java). Проверьте, что успешный ответ содержит `meta` и `data`, а ошибка валидации сохраняет собственную структуру.

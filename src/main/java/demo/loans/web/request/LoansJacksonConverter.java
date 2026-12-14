@@ -4,7 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
 
-import demo.loans.onlineprocess.StartOnlineProcessBodyDto;
+import demo.loans.web.V3Api;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
@@ -18,7 +19,8 @@ class LoansJacksonConverter extends MappingJackson2HttpMessageConverter {
 
     @Override
     public boolean canRead(Type type, Class<?> contextClass, MediaType mediaType) {
-        return type == StartOnlineProcessBodyDto.class && super.canRead(type, contextClass, mediaType);
+        return contextClass != null && AnnotatedElementUtils.hasAnnotation(contextClass, V3Api.class)
+                && super.canRead(type, contextClass, mediaType);
     }
 
     @Override

@@ -61,6 +61,7 @@ class EnvelopeContractTest {
                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fields[0].field").value("data.nodes"))
                 .andExpect(jsonPath("$.data").doesNotExist());
     }
 
@@ -108,10 +109,12 @@ class EnvelopeContractTest {
     void bothEndpointsDeliverTheSamePayloadAndTheirOwnRequestId() throws Exception {
         mvc.perform(post(BASELINE).contentType("application/json").content(envelope(PAYLOAD, "\"r-1\"")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(""));
+                .andExpect(jsonPath("$.meta.requestId").value("r-1"))
+                .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
         mvc.perform(post(PATH).contentType("application/json").content(envelope(PAYLOAD, "\"r-2\"")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(""));
+                .andExpect(jsonPath("$.meta.requestId").value("r-2"))
+                .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
 
         var data = new StartOnlineProcessBodyDto("a-42", new StartOnlineProcessBodyDto.Applicant("Ann"));
         assertThat(facade.calls).containsExactly(new Call(data, "r-1"), new Call(data, "r-2"));

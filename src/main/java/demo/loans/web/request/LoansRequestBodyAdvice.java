@@ -3,6 +3,7 @@ package demo.loans.web.request;
 import java.lang.reflect.Type;
 
 import demo.loans.web.RequestIdContext;
+import demo.loans.web.V3Api;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
 
-@ControllerAdvice
+@ControllerAdvice(annotations = V3Api.class)
 class LoansRequestBodyAdvice extends RequestBodyAdviceAdapter {
     private final SmartValidator validator;
     private final RequestIdContext requestId;
@@ -25,8 +26,7 @@ class LoansRequestBodyAdvice extends RequestBodyAdviceAdapter {
     @Override
     public boolean supports(MethodParameter parameter, Type targetType,
                             Class<? extends HttpMessageConverter<?>> converterType) {
-        return parameter.hasMethodAnnotation(UnwrapLoansRequest.class)
-                && LoansJacksonConverter.class.isAssignableFrom(converterType);
+        return LoansJacksonConverter.class.isAssignableFrom(converterType);
     }
 
     @Override
