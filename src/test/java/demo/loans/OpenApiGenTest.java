@@ -21,14 +21,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = OnlineProcessStartController.class,
+@WebMvcTest(controllers = {OnlineProcessStartController.class, ThreadDumpController.class},
         properties = "springdoc.enable-default-api-docs=true")
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
         SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class
 })
-@Import({OnlineProcessStartFacade.class, RequestIdContext.class})
+@Import({OnlineProcessStartFacade.class, RequestIdContext.class, LoansResponseCustomizer.class})
 class OpenApiGenTest {
     private static final Path OUTPUT = Path.of("target", "openapi", "openapi.json");
     private static final String PATH = "/startAgreementOnlineProcess";
@@ -49,6 +49,26 @@ class OpenApiGenTest {
         assertThat(doc.at("/servers/0/url").asText()).isEqualTo("/");
         assertRequestContract(doc);
         assertResponseContract(doc);
+
+        var responses = postOperation(doc, "/threaddump/execute").path("responses");
+        var schema = responses.at("/200/content/application~1json/schema");
+        assertThat(schema.path("$ref").asText()).startsWith("#/components/schemas/LoansSuccessResponse");
+        var envelope = resolve(doc, schema);
+        assertThat(envelope.path("required").valueStream().map(JsonNode::asText))
+                .containsExactlyInAnyOrder("meta", "data");
+        assertThat(envelope.at("/properties/meta/type").asText()).isEqualTo("string");
+        var data = envelope.at("/properties/data");
+        assertThat(data.path("$ref").asText()).isEqualTo("#/components/schemas/ThreadDumpExecuteResponse");
+        var dto = resolve(doc, data);
+        assertThat(dto.at("/properties/nodes/items/type").asText()).isEqualTo("string");
+        assertThat(dto.at("/properties/dumpId/type").asText()).isEqualTo("string");
+        assertThat(dto.at("/properties/dumpId/pattern").asText()).isEqualTo("^TD-[0-9a-f]{32}$");
+        assertThat(dto.at("/properties/nodeCount/type").asText()).isEqualTo("integer");
+        assertThat(dto.at("/properties/nodeCount/format").asText()).isEqualTo("int64");
+        assertThat(dto.at("/properties/nodeCount/minimum").asInt()).isEqualTo(1);
+        assertThat(dto.path("required").valueStream().map(JsonNode::asText)).contains("dumpId", "nodeCount");
+        assertThat(responses.path("400"))
+                .isEqualTo(postOperation(doc, BASELINE).at("/responses/400"));
 
         Files.createDirectories(OUTPUT.getParent());
         mapper.writerWithDefaultPrettyPrinter().writeValue(OUTPUT.toFile(), doc);

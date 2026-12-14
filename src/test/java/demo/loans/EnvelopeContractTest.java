@@ -42,6 +42,25 @@ class EnvelopeContractTest {
 
     private record Call(StartOnlineProcessBodyDto data, String requestId) {}
 
+    @Test
+    void wrapsSuccessfulDtoAndLeavesValidationErrorsAlone() throws Exception {
+        mvc.perform(post("/threaddump/execute").contentType("application/json").content("""
+                {"meta":"r-1","data":{"nodes":["node-1"]}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta").value("r-1"))
+                .andExpect(jsonPath("$.data.nodes[0]").value("node-1"))
+                .andExpect(jsonPath("$.data.dumpId").value(org.hamcrest.Matchers.matchesPattern("^TD-[0-9a-f]{32}$")))
+                .andExpect(jsonPath("$.data.nodeCount").value(1));
+
+        mvc.perform(post("/threaddump/execute").contentType("application/json").content("""
+                {"meta":"r-2","data":{"nodes":[]}}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
     @BeforeEach
     void clearRecordedCalls() {
         facade.calls.clear();
