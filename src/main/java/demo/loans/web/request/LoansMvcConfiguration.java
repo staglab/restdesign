@@ -1,4 +1,4 @@
-package demo.loans;
+package demo.loans.web.request;
 
 import java.util.List;
 

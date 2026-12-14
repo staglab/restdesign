@@ -1,4 +1,4 @@
-package demo.loans;
+package demo.loans.web;
 
 import java.util.Comparator;
 import java.util.List;

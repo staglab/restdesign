@@ -1,4 +1,4 @@
-package demo.loans;
+package demo.loans.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;

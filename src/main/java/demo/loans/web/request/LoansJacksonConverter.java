@@ -1,9 +1,10 @@
-package demo.loans;
+package demo.loans.web.request;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
 
+import demo.loans.onlineprocess.StartOnlineProcessBodyDto;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;

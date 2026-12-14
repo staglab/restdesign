@@ -1,8 +1,13 @@
-package demo.loans;
+package demo.loans.openapi;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import demo.loans.onlineprocess.OnlineProcessStartController;
+import demo.loans.onlineprocess.OnlineProcessStartFacade;
+import demo.loans.threaddump.ThreadDumpController;
+import demo.loans.web.RequestIdContext;
+import demo.loans.web.response.LoansSuccessResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

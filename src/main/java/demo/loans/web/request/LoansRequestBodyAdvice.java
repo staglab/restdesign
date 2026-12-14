@@ -1,7 +1,8 @@
-package demo.loans;
+package demo.loans.web.request;
 
 import java.lang.reflect.Type;
 
+import demo.loans.web.RequestIdContext;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;

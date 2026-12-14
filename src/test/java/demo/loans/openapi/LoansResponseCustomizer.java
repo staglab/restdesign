@@ -1,8 +1,10 @@
-package demo.loans;
+package demo.loans.openapi;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import demo.loans.web.response.LoansSuccessResponse;
+import demo.loans.web.response.WrapLoansResponse;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.OpenAPI;

@@ -1,4 +1,4 @@
-package demo.loans;
+package demo.loans.web.response;
 
 import jakarta.validation.constraints.NotNull;
 

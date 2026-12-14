@@ -1,5 +1,8 @@
-package demo.loans;
+package demo.loans.onlineprocess;
 
+import demo.loans.web.RequestIdContext;
+import demo.loans.web.request.LoansRequest;
+import demo.loans.web.request.UnwrapLoansRequest;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;

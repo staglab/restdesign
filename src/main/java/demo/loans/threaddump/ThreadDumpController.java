@@ -1,8 +1,11 @@
-package demo.loans;
+package demo.loans.threaddump;
 
 import java.util.List;
 import java.util.UUID;
 
+import demo.loans.web.RequestIdContext;
+import demo.loans.web.request.LoansRequest;
+import demo.loans.web.response.WrapLoansResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;

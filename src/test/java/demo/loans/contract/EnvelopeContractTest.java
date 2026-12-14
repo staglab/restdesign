@@ -1,9 +1,12 @@
-package demo.loans;
+package demo.loans.contract;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import demo.loans.onlineprocess.OnlineProcessStartFacade;
+import demo.loans.onlineprocess.StartOnlineProcessBodyDto;
+import demo.loans.web.RequestIdContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
