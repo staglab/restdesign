@@ -3,12 +3,15 @@ package demo.loans.openapi;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import demo.loans.web.response.LoansSuccessResponse;
-import demo.loans.web.response.WrapLoansResponse;
+import demo.loans.web.V3Api;
+import demo.loans.web.response.LoansResponse;
+import demo.loans.web.response.SuccessResponse;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
@@ -21,12 +24,25 @@ class LoansResponseCustomizer implements OperationCustomizer, OpenApiCustomizer 
 
     @Override
     public Operation customize(Operation operation, HandlerMethod handler) {
-        if (!AnnotatedElementUtils.hasAnnotation(handler.getBeanType(), WrapLoansResponse.class)
-                || handler.getMethod().getReturnType() == LoansSuccessResponse.class) {
+        var returnType = handler.getMethod().getReturnType();
+        if (!AnnotatedElementUtils.hasAnnotation(handler.getBeanType(), V3Api.class)
+                || LoansResponse.class.isAssignableFrom(returnType)) {
             return operation;
         }
         var success = operation.getResponses().get("200");
-        if (success == null || success.getContent() == null) {
+        if (success == null) {
+            return operation;
+        }
+        if (returnType == void.class) {
+            // Springdoc omits content for void. MVC advice still writes the JSON envelope.
+            var resolved = ModelConverters.getInstance(true).resolveAsResolvedSchema(
+                    new AnnotatedType(LoansResponse.class)
+                            .name(SuccessResponse.class.getSimpleName()).resolveAsRef(true));
+            schemas.putAll(resolved.referencedSchemas);
+            success.setContent(new Content().addMediaType("application/json", new MediaType().schema(resolved.schema)));
+            return operation;
+        }
+        if (success.getContent() == null) {
             return operation;
         }
         var json = success.getContent().get("application/json");
@@ -35,7 +51,7 @@ class LoansResponseCustomizer implements OperationCustomizer, OpenApiCustomizer 
         }
 
         var data = ResolvableType.forMethodReturnType(handler.getMethod(), handler.getBeanType());
-        var envelope = ResolvableType.forClassWithGenerics(LoansSuccessResponse.class, data);
+        var envelope = ResolvableType.forClassWithGenerics(SuccessResponse.class, data);
         // Match the generator's OpenAPI 3.1 dialect.
         var resolved = ModelConverters.getInstance(true).resolveAsResolvedSchema(
                 new AnnotatedType(envelope.getType()).resolveAsRef(true));

@@ -7,7 +7,6 @@ import demo.loans.onlineprocess.OnlineProcessStartController;
 import demo.loans.onlineprocess.OnlineProcessStartFacade;
 import demo.loans.threaddump.ThreadDumpController;
 import demo.loans.web.RequestIdContext;
-import demo.loans.web.response.LoansSuccessResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -55,13 +54,33 @@ class OpenApiGenTest {
         assertRequestContract(doc);
         assertResponseContract(doc);
 
+        var empty = postOperation(doc, "/threaddump/validate").at("/responses/200");
+        var voidSchema = empty.at("/content/application~1json/schema");
+        assertThat(voidSchema.path("$ref").asText()).isEqualTo("#/components/schemas/SuccessResponse");
+        var voidEnvelope = resolve(doc, voidSchema);
+        assertThat(voidEnvelope.at("/properties/meta/$ref").asText()).isEqualTo("#/components/schemas/Meta");
+        assertThat(voidEnvelope.path("properties").has("data")).isFalse();
+        assertThat(voidEnvelope.path("required").valueStream().map(JsonNode::asText))
+                .containsExactly("meta");
+        var preview = postOperation(doc, "/threaddump/preview")
+                .at("/responses/200/content/application~1json/schema");
+        var stringEnvelope = resolve(doc, preview);
+        assertThat(stringEnvelope.at("/properties/data/type").asText()).isEqualTo("string");
+        assertThat(stringEnvelope.path("required").valueStream().map(JsonNode::asText))
+                .containsExactlyInAnyOrder("meta", "data");
+        var meta = stringEnvelope.at("/properties/meta");
+        assertThat(meta.path("$ref").asText()).isEqualTo("#/components/schemas/Meta");
+        assertThat(resolve(doc, meta).at("/properties/requestId/type").asText()).isEqualTo("string");
+        assertThat(resolve(doc, meta).path("required").valueStream().map(JsonNode::asText))
+                .contains("requestId");
+
         var responses = postOperation(doc, "/threaddump/execute").path("responses");
         var schema = responses.at("/200/content/application~1json/schema");
-        assertThat(schema.path("$ref").asText()).startsWith("#/components/schemas/LoansSuccessResponse");
+        assertThat(schema.path("$ref").asText()).startsWith("#/components/schemas/SuccessResponse");
         var envelope = resolve(doc, schema);
         assertThat(envelope.path("required").valueStream().map(JsonNode::asText))
                 .containsExactlyInAnyOrder("meta", "data");
-        assertThat(envelope.at("/properties/meta/type").asText()).isEqualTo("string");
+        assertThat(envelope.at("/properties/meta")).isEqualTo(meta);
         var data = envelope.at("/properties/data");
         assertThat(data.path("$ref").asText()).isEqualTo("#/components/schemas/ThreadDumpExecuteResponse");
         var dto = resolve(doc, data);

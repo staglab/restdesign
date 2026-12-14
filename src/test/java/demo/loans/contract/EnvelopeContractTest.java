@@ -51,7 +51,7 @@ class EnvelopeContractTest {
                 {"meta":"r-1","data":{"nodes":["node-1"]}}
                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.meta").value("r-1"))
+                .andExpect(jsonPath("$.meta.requestId").value("r-1"))
                 .andExpect(jsonPath("$.data.nodes[0]").value("node-1"))
                 .andExpect(jsonPath("$.data.dumpId").value(org.hamcrest.Matchers.matchesPattern("^TD-[0-9a-f]{32}$")))
                 .andExpect(jsonPath("$.data.nodeCount").value(1));
@@ -62,6 +62,29 @@ class EnvelopeContractTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void wrapsStringAsJsonOnce() throws Exception {
+        mvc.perform(post("/threaddump/preview").contentType("application/json").content("""
+                {"meta":"r-3","data":{"nodes":["узел-1","node-2"]}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.meta.requestId").value("r-3"))
+                .andExpect(jsonPath("$.data").value("узел-1, node-2"));
+    }
+
+    @Test
+    void wrapsVoidResponseWithoutData() throws Exception {
+        mvc.perform(post("/threaddump/validate").contentType("application/json").content("""
+                {"meta":"r-4","data":{"nodes":["node-1"]}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().json("""
+                        {"meta":{"requestId":"r-4"}}
+                        """, org.springframework.test.json.JsonCompareMode.STRICT));
     }
 
     @BeforeEach
