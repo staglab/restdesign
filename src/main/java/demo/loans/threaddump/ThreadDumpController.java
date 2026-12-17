@@ -20,19 +20,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ThreadDumpController {
     @PostMapping(value = "/threaddump/execute", produces = "application/json")
     @Valid
-    public ThreadDumpExecuteResponse execute(@Valid @RequestBody ThreadDumpExecuteRequest request) {
+    public ThreadDumpExecuteResponse execute(@RequestBody ThreadDumpExecuteRequest request) {
         var nodes = request.nodes();
         String dumpId = "TD-" + UUID.randomUUID().toString().replace("-", "");
         return new ThreadDumpExecuteResponse(nodes, dumpId, (long) nodes.size());
     }
 
     @PostMapping(value = "/threaddump/preview", produces = "application/json")
-    public String preview(@Valid @RequestBody ThreadDumpExecuteRequest request) {
+    public String preview(@RequestBody ThreadDumpExecuteRequest request) {
         return String.join(", ", request.nodes());
     }
 
     @PostMapping(value = "/threaddump/validate", produces = "application/json")
-    public void validate(@Valid @RequestBody ThreadDumpExecuteRequest request) {
+    public void validate(@RequestBody ThreadDumpExecuteRequest request) {
         // Bean Validation checks the request before invocation.
     }
 

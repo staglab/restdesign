@@ -6,11 +6,13 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 public class LoansRequest<T> {
+    interface MetaChecks {}
+
     @NotNull
     @Valid
     public T data;
 
-    @NotBlank
+    @NotBlank(groups = MetaChecks.class)
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     public String meta;
 }

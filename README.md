@@ -37,14 +37,14 @@ mvn -Dtest=OpenApiGenTest test
 
 ```java
 @PostMapping(value = "/threaddump/preview", produces = "application/json")
-public String preview(@Valid @RequestBody ThreadDumpExecuteRequest request) {
+public String preview(@RequestBody ThreadDumpExecuteRequest request) {
     return String.join(", ", request.nodes());
 }
 ```
 
 1. Для контроллеров с `@V3Api` Spring MVC выбирает `LoansJacksonConverter`. Перед чтением `LoansRequestBodyAdvice` помечает входящее сообщение как `EnvelopeInput`.
 2. Конвертер строит тип `LoansRequest<T>` по типу параметра метода. Jackson читает обёртку и вложенный DTO за один проход.
-3. Advice проверяет обёртку вместе с вложенным DTO. Ошибки сохраняют пути полей исходного JSON, например `data.nodes` или `data.applicant.name`. После успешной проверки advice сохраняет `meta` в `RequestIdContext` и передаёт в MVC только `data`. Аннотация `@Valid` на параметре запускает повторную проверку DTO.
+3. После полной десериализации Advice проверяет `meta` первой. Если она отсутствует или пуста, ответ 400 содержит только ошибку `meta`. Иначе группа `Default` проверяет наличие `data` и вложенный DTO через `@Valid` на поле обёртки. Ошибки сохраняют пути полей исходного JSON, например `data.nodes` или `data.applicant.name`. После успешной проверки advice сохраняет `meta` в `RequestIdContext` и передаёт в MVC только `data`. На параметре контроллера `@Valid` не нужна, поскольку она запускает повторную проверку DTO.
 4. При генерации OpenAPI `LoansOpenApiCustomizer` находит параметр `@RequestBody` и передаёт тип `LoansRequest<T>` в общий механизм построения схем. Для всех трёх методов ThreadDump запрос ссылается на `LoansRequestThreadDumpExecuteRequest`. Вспомогательные подклассы и ручные аннотации схемы не нужны.
 
 ## Генерация схемы успешного ответа
@@ -127,7 +127,7 @@ components:
 
 ### Как подключить новый контроллер и проверить результат
 
-1. Добавьте `@V3Api` на контроллер. Для JSON-ответа возвращайте DTO или строку напрямую и задайте `produces = "application/json"`. Принимайте DTO через `@Valid @RequestBody`. Идентификатор запроса извлекается автоматически.
+1. Добавьте `@V3Api` на контроллер. Для JSON-ответа возвращайте DTO или строку напрямую и задайте `produces = "application/json"`. Принимайте DTO через `@RequestBody`. Идентификатор запроса извлекается автоматически.
 2. Добавьте контроллер в `@WebMvcTest(controllers = ...)` в `OpenApiGenTest`. В текущем примере кастомайзер обрабатывает только `200` и `application/json`. Для `ResponseEntity<T>` потребуется отдельно извлечь тип тела.
 3. Запустите `mvn test`. В `target/openapi/openapi.json` проследите обе ссылки от ответа операции до DTO. Для `ThreadDumpExecuteResponse` тест проверяет в том числе `pattern` у `dumpId`, а также `format: int64` и `minimum: 1` у `nodeCount`.
 4. Сравните спецификацию с фактическим JSON через MockMvc по образцу [EnvelopeContractTest](src/test/java/demo/loans/contract/EnvelopeContractTest.java). Проверьте, что успешный ответ содержит `meta` и `data`, а ошибка валидации сохраняет собственную структуру.

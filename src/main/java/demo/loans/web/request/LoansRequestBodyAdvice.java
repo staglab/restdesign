@@ -44,7 +44,11 @@ class LoansRequestBodyAdvice extends RequestBodyAdviceAdapter {
         }
         LoansRequest<?> request = (LoansRequest<?>) body;
         var errors = new BeanPropertyBindingResult(request, "loansRequest");
-        validator.validate(request, errors);
+        // A group sequence alone still traverses @Valid associations for the meta group.
+        validator.validateValue(LoansRequest.class, "meta", request.meta, errors, LoansRequest.MetaChecks.class);
+        if (!errors.hasErrors()) {
+            validator.validate(request, errors);
+        }
         if (errors.hasErrors()) {
             throw new EnvelopeValidationException(parameter, errors);
         }

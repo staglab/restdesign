@@ -1,7 +1,6 @@
 package demo.loans.onlineprocess;
 
 import demo.loans.web.V3Api;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,13 +16,13 @@ public class OnlineProcessStartController {
 
     @PostMapping(path = "/baseline/startAgreementOnlineProcess",
             consumes = "application/json", produces = "application/json")
-    public void baseline(@RequestBody @Valid StartOnlineProcessBodyDto data) {
+    public void baseline(@RequestBody StartOnlineProcessBodyDto data) {
         facade.startAgreementOnlineProcess(data);
     }
 
     @PostMapping(path = "/startAgreementOnlineProcess",
             consumes = "application/json", produces = "application/json")
-    public void startAgreementOnlineProcess(@RequestBody @Valid StartOnlineProcessBodyDto data) {
+    public void startAgreementOnlineProcess(@RequestBody StartOnlineProcessBodyDto data) {
         facade.startAgreementOnlineProcess(data);
     }
 }

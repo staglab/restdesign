@@ -140,7 +140,7 @@ class EnvelopeContractTest {
                 Arguments.of("[]", unreadable()),
                 Arguments.of(envelope("[]", "\"r-1\""), unreadable()),
                 Arguments.of(envelope(PAYLOAD, "{}"), unreadable()),
-                Arguments.of(PAYLOAD, validation(field("data", "NotNull"), field("meta", "NotBlank"))),
+                Arguments.of(PAYLOAD, validation(field("meta", "NotBlank"))),
                 Arguments.of("{\"meta\":\"r-1\"}", validation(field("data", "NotNull"))),
                 Arguments.of(envelope("null", "\"r-1\""), validation(field("data", "NotNull"))),
                 Arguments.of("{\"data\":" + PAYLOAD + "}", validation(field("meta", "NotBlank"))),
@@ -148,9 +148,9 @@ class EnvelopeContractTest {
                 Arguments.of(envelope(PAYLOAD, "\" \""), validation(field("meta", "NotBlank"))),
                 Arguments.of(envelope("{\"agreementId\":\"a-42\"}", "\"r-1\""),
                         validation(field("data.applicant", "NotNull"))),
-                Arguments.of(envelope(nestedInvalid, "\"\""),
-                        validation(field("data.agreementId", "NotBlank"), field("data.applicant.name", "NotBlank"),
-                                field("meta", "NotBlank"))));
+                Arguments.of(envelope(nestedInvalid, "\"\""), validation(field("meta", "NotBlank"))),
+                Arguments.of(envelope(nestedInvalid, "\"r-1\""),
+                        validation(field("data.agreementId", "NotBlank"), field("data.applicant.name", "NotBlank"))));
     }
 
     private JsonNode errorResponse(String path, String body) throws Exception {
